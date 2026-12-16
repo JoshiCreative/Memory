@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory 4×4</title>
+<meta name="description" content="Kleines Memory-Spiel mit 8 Paaren. Schaffst du es in unter 12 Zügen?">
+<meta property="og:title" content="Memory 4×4">
+<meta property="og:description" content="Kleines Memory-Spiel mit 8 Paaren. Schaffst du es in unter 12 Zügen?">
+<style>
+  :root {
+    --bg1: #1b1f3b;
+    --bg2: #3b2a6b;
+    --card-back: #6c5ce7;
+    --card-back-2: #a29bfe;
+    --accent: #ffd166;
+    --ok: #06d6a0;
+    --gap: clamp(6px, 2vw, 12px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #fff;
+    background: radial-gradient(circle at 20% 0%, var(--bg2), var(--bg1) 70%) fixed;
+    display: flex; flex-direction: column; align-items: center;
+    padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+    user-select: none; -webkit-user-select: none;
+  }
+  h1 { margin: 4px 0 2px; font-size: clamp(22px, 6vw, 32px); letter-spacing: .5px; }
+  .sub { margin: 0 0 12px; opacity: .75; font-size: 14px; }
+  .stats {
+    display: flex; gap: 10px; width: min(92vw, 520px); margin-bottom: 12px;
+  }
+  .stat {
+    flex: 1; background: rgba(255,255,255,.1); border-radius: 12px;
+    padding: 8px 6px; text-align: center;
+  }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; opacity: .7; text-transform: uppercase; letter-spacing: .08em; }
+
+  .board {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap);
+    width: min(92vw, 520px, calc(100vh - 230px));
+    min-width: 260px;
+    perspective: 900px;
+  }
+  .card {
+    position: relative; aspect-ratio: 1; border: 0; padding: 0; cursor: pointer;
+    background: none; transform-style: preserve-3d;
+    transition: transform .45s cubic-bezier(.3,.7,.3,1);
+  }
+  .card.flipped, .card.matched { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; border-radius: 14px; overflow: hidden;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,.35);
+  }
+  .back {
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.25), transparent 55%),
+      linear-gradient(135deg, var(--card-back), var(--card-back-2));
+    font-size: clamp(26px, 9vw, 44px); font-weight: 800; color: rgba(255,255,255,.85);
+  }
+  .front { transform: rotateY(180deg); background: #fff; }
+  .front img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .front .emoji { font-size: clamp(30px, 11vw, 56px); }
+  .card.matched .front { outline: 3px solid var(--ok); outline-offset: -3px; animation: pop .5s; }
+  .card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 14px; }
+  @keyframes pop { 0% { filter: brightness(1); } 40% { filter: brightness(1.5); } 100% { filter: brightness(1); } }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 30px);
+    background: rgba(0,0,0,.75); padding: 10px 18px; border-radius: 999px; font-weight: 600;
+    opacity: 0; transition: .3s; pointer-events: none; max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  button.main {
+    margin-top: 14px; background: var(--accent); color: #2a2250; border: 0; font-weight: 700;
+    font-size: 16px; padding: 12px 26px; border-radius: 999px; cursor: pointer;
+  }
+  button.main:active { transform: scale(.97); }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(10,8,30,.82); display: none;
+    align-items: center; justify-content: center; padding: 20px; z-index: 10;
+  }
+  .overlay.show { display: flex; }
+  .dialog {
+    background: linear-gradient(160deg, #3b2a6b, #1b1f3b); border-radius: 20px; padding: 26px 24px;
+    text-align: center; max-width: 360px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .dialog h2 { margin: 0 0 6px; font-size: 28px; }
+  .dialog p { margin: 6px 0; opacity: .9; line-height: 1.4; }
+  .dialog .best { color: var(--accent); font-weight: 700; }
+  #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 11; }
+</style>
+</head>
+<body>
+
+<h1>Memory 4×4</h1>
+<p class="sub">Finde alle 8 Paare</p>
+
+<div class="stats">
+  <div class="stat"><b id="moves">0</b><span>Züge</span></div>
+  <div class="stat"><b id="time">0:00</b><span>Zeit</span></div>
+  <div class="stat"><b id="best">–</b><span>Bestwert</span></div>
+</div>
+
+<div class="board" id="board" aria-label="Spielfeld"></div>
+<button class="main" id="restart">Neues Spiel</button>
+
+<div class="toast" id="toast"></div>
+<canvas id="confetti"></canvas>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <h2 id="winTitle">Geschafft! 🎉</h2>
+    <p id="winText"></p>
+    <p class="best" id="winBest"></p>
+    <button class="main" id="again">Nochmal</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   KONFIGURATION – hier kannst du die Karten anpassen
+   ------------------------------------------------------------
+   img    : Dateiname ohne Endung im Ordner images/
+            (probiert .jpg, .jpeg, .png, .webp, .gif, .svg)
+   label  : Spruch, der beim gefundenen Paar kurz eingeblendet wird
+   emoji  : Ersatz, solange noch kein Bild im Ordner liegt
+   ============================================================ */
+const CARDS = [
+  { img: "01", label: "Treffer!",            emoji: "🐸" },
+  { img: "02", label: "Das war leicht.",     emoji: "🦄" },
+  { img: "03", label: "Na also!",            emoji: "🍕" },
+  { img: "04", label: "Richtig gut.",        emoji: "🚀" },
+  { img: "05", label: "Und noch eins.",      emoji: "🎸" },
+  { img: "06", label: "Läuft bei dir.",      emoji: "🐙" },
+  { img: "07", label: "Memory-Profi?",       emoji: "🌵" },
+  { img: "08", label: "Fast geschafft!",     emoji: "🍩" },
+];
+const EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "svg"];
+const STORAGE_KEY = "memory4x4-best";
+/* ============================================================ */
+
+const $ = id => document.getElementById(id);
+const board = $("board");
+let first = null, lock = false, moves = 0, matched = 0;
+let timerId = null, startTime = 0;
+const resolvedSrc = {};   // img-Name -> gefundene URL oder null
+
+function loadImage(url) {
+  return new Promise(res => {
+    const i = new Image();
+    i.onload = () => res(true);
+    i.onerror = () => res(false);
+    i.src = url;
+  });
+}
+async function resolveImage(name) {
+  for (const ext of EXTENSIONS) {
+    const url = `images/${name}.${ext}`;
+    if (await loadImage(url)) return url;
+  }
+  return null;
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function fmt(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function getBest() {
+  try { const v = JSON.parse(localStorage.getItem(STORAGE_KEY)); return v && v.moves ? v : null; } catch (e) { return null; }
+}
+function setBest(v) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)); } catch (e) {} }
+function showBest() { const b = getBest(); $("best").textContent = b ? b.moves : "–"; }
+
+let toastT;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1100);
+}
+
+function stopTimer() { clearInterval(timerId); timerId = null; }
+function startTimer() {
+  startTime = Date.now();
+  timerId = setInterval(() => { $("time").textContent = fmt(Math.floor((Date.now() - startTime) / 1000)); }, 250);
+}
+
+function faceFor(c) {
+  const url = resolvedSrc[c.img];
+  if (url) return `<img src="${url}" alt="" draggable="false">`;
+  return `<span class="emoji">${c.emoji}</span>`;
+}
+
+function newGame() {
+  stopTimer();
+  first = null; lock = false; moves = 0; matched = 0;
+  $("moves").textContent = "0"; $("time").textContent = "0:00";
+  $("overlay").classList.remove("show");
+  showBest();
+  const deck = shuffle([...CARDS, ...CARDS].map((c, i) => ({ ...c, uid: i })));
+  board.innerHTML = "";
+  deck.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "card"; b.dataset.key = c.img; b.setAttribute("aria-label", "Karte");
+    b.innerHTML = `<div class="face back">?</div><div class="face front">${faceFor(c)}</div>`;
+    b._label = c.label;
+    b.addEventListener("click", () => flip(b));
+    board.appendChild(b);
+  });
+}
+
+function flip(card) {
+  if (lock || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+  if (!timerId) startTimer();
+  card.classList.add("flipped");
+  if (!first) { first = card; return; }
+  moves++; $("moves").textContent = moves;
+  const a = first, b = card; first = null;
+  if (a.dataset.key === b.dataset.key) {
+    a.classList.add("matched"); b.classList.add("matched");
+    matched++;
+    toast(a._label);
+    if (matched === CARDS.length) setTimeout(win, 700);
+  } else {
+    lock = true;
+    setTimeout(() => {
+      a.classList.remove("flipped"); b.classList.remove("flipped"); lock = false;
+    }, 850);
+  }
+}
+
+function win() {
+  stopTimer();
+  const secs = Math.floor((Date.now() - startTime) / 1000);
+  const best = getBest();
+  const isNew = !best || moves < best.moves;
+  if (isNew) setBest({ moves, secs });
+  showBest();
+  $("winText").textContent = `${moves} Züge in ${fmt(secs)}.`;
+  $("winBest").textContent = isNew ? "Neuer Bestwert! 🏆" : `Dein Bestwert: ${best.moves} Züge`;
+  $("overlay").classList.add("show");
+  confetti();
+}
+
+/* kleines Konfetti */
+function confetti() {
+  const cv = $("confetti"), ctx = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const colors = ["#ffd166", "#06d6a0", "#ef476f", "#118ab2", "#a29bfe"];
+  const ps = Array.from({ length: 120 }, () => ({
+    x: Math.random() * cv.width, y: -20 - Math.random() * cv.height * .5,
+    vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4,
+    s: 5 + Math.random() * 6, c: colors[Math.floor(Math.random() * colors.length)],
+    r: Math.random() * 6, vr: (Math.random() - .5) * .3
+  }));
+  let frames = 0;
+  (function step() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ps.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * .6); ctx.restore();
+    });
+    if (++frames < 220) requestAnimationFrame(step); else ctx.clearRect(0, 0, cv.width, cv.height);
+  })();
+}
+
+$("restart").addEventListener("click", newGame);
+$("again").addEventListener("click", newGame);
+
+/* Start: erst Bilder suchen, dann Spiel aufbauen */
+(async function init() {
+  await Promise.all(CARDS.map(async c => { resolvedSrc[c.img] = await resolveImage(c.img); }));
+  newGame();
+})();
+</script>
+</body>
+</html>
